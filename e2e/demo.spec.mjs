@@ -110,7 +110,7 @@ test('file drop replaces playback without navigating', async ({ extension: { pag
   expect(page.url()).toBe(url);
 });
 
-for (const width of [360, 420]) {
+for (const width of [360, 420, 800]) {
   test(`settings and transport remain reachable at ${width}px`, async ({
     extension: { page },
   }, testInfo) => {
@@ -119,10 +119,16 @@ for (const width of [360, 420]) {
     await expect(page.locator('#transport')).toBeVisible();
     await page.locator('summary').click();
     const stage = await page.locator('#stage').boundingBox();
+    const settings = await page.locator('.settings').boundingBox();
     await testInfo.attach('stage-geometry', {
       body: JSON.stringify(stage),
       contentType: 'application/json',
     });
+    if (width > 420) {
+      const rail = await page.locator('#controls').boundingBox();
+      expect(settings.width).toBeGreaterThan(360);
+      expect(settings.width).toBeCloseTo(rail.width - 32, 0);
+    }
     expect(stage.height).toBeGreaterThanOrEqual(80);
     await page.locator('#preset-save').scrollIntoViewIfNeeded();
     const save = await page.locator('#preset-save').boundingBox();

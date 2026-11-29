@@ -9,6 +9,9 @@ const BANDS = 4;
 const THRESHOLD = 0.18;
 const MAX_SPAWN = 3;
 const TAU = Math.PI * 2;
+const BEAT_RISE = 0.12;
+const BEAT_COOLDOWN = 0.16;
+const BEAT_DECAY = 5;
 
 // LOS-30: everything below is per SECOND. The look was tuned at 60 pictures a
 // second, so at exactly 60 Hz it matches the old per-picture behaviour.
@@ -32,6 +35,9 @@ const pool = Array.from({ length: MAX_PARTICLES }, () => ({
 }));
 
 const energies = new Float32Array(BANDS);
+const previousEnergies = new Float32Array(BANDS);
+const beatPulses = new Float32Array(BANDS);
+const beatCooldowns = new Float32Array(BANDS);
 
 /** Dots each band still owes, carried between pictures so spawning is per second (LOS-30). */
 const spawnDebt = new Float32Array(BANDS);
@@ -106,6 +112,9 @@ export const particles: Renderer = {
       if (p) p.age = p.life;
     }
     spawnDebt.fill(0);
+    previousEnergies.fill(0);
+    beatPulses.fill(0);
+    beatCooldowns.fill(0);
   },
 
   draw(ctx, frame, settings) {
@@ -139,6 +148,20 @@ export const particles: Renderer = {
 
     for (let band = 0; band < BANDS; band++) {
       const energy = energies[band] ?? 0;
+      const previous = previousEnergies[band] ?? 0;
+      const cooldown = Math.max((beatCooldowns[band] ?? 0) - dt, 0);
+      beatCooldowns[band] = cooldown;
+      beatPulses[band] = Math.max((beatPulses[band] ?? 0) - dt * BEAT_DECAY, 0);
+      if (
+        dt > 0 &&
+        energy >= THRESHOLD &&
+        energy - previous >= BEAT_RISE &&
+        cooldown === 0
+      ) {
+        beatPulses[band] = 1;
+        beatCooldowns[band] = BEAT_COOLDOWN;
+      }
+      previousEnergies[band] = energy;
       if (energy < THRESHOLD) {
         spawnDebt[band] = 0;
         continue;
@@ -158,11 +181,29 @@ export const particles: Renderer = {
       p.x += p.vx * width * dt;
       p.y += p.vy * height * dt;
       p.age += dt;
-      ctx.globalAlpha = 1 - p.age / p.life;
+      const pulse = beatPulses[p.band] ?? 0;
+      ctx.globalAlpha = Math.min((1 - p.age / p.life) * (1 + pulse * 0.25), 1);
       ctx.fillStyle = settings.palette[p.band % settings.palette.length] ?? '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, height * 0.006, 0, TAU);
+      ctx.arc(p.x, p.y, height * (0.006 + pulse * 0.008), 0, TAU);
       ctx.fill();
+    }
+
+    for (let band = 0; band < BANDS; band++) {
+      const pulse = beatPulses[band] ?? 0;
+      if (pulse < 0.04) continue;
+      ctx.globalAlpha = pulse * 0.55;
+      ctx.strokeStyle = settings.palette[band % settings.palette.length] ?? '#FFFFFF';
+      ctx.lineWidth = Math.max(height * 0.0025, 1);
+      ctx.beginPath();
+      ctx.arc(
+        ((band + 0.5) / BANDS) * width,
+        height * 0.94,
+        height * (0.012 + (1 - pulse) * 0.09),
+        0,
+        TAU,
+      );
+      ctx.stroke();
     }
 
     ctx.globalAlpha = 1;

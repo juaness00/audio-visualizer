@@ -129,15 +129,22 @@ describe('particles at different refresh rates', () => {
       globalAlpha: 1,
       fillStyle: '',
       dots: [] as { y: number; alpha: number }[],
+      pendingArc: undefined as { y: number; alpha: number } | undefined,
       washes: [] as number[],
       fillRect() {
         ctx.washes.push(ctx.globalAlpha);
       },
       beginPath() {},
       arc(_x: number, y: number) {
-        ctx.dots.push({ y, alpha: ctx.globalAlpha });
+        ctx.pendingArc = { y, alpha: ctx.globalAlpha };
       },
-      fill() {},
+      stroke() {
+        ctx.pendingArc = undefined;
+      },
+      fill() {
+        if (ctx.pendingArc) ctx.dots.push(ctx.pendingArc);
+        ctx.pendingArc = undefined;
+      },
     };
     return ctx;
   }

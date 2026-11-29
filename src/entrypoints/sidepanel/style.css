@@ -398,7 +398,8 @@ h1 {
 }
 
 .settings {
-  width: min(100%, 360px);
+  width: 100%;
+  min-width: 0;
   text-align: left;
 }
 
