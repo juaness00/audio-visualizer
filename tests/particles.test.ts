@@ -70,24 +70,37 @@ describe('particles.reset', () => {
       globalAlpha: 1,
       fillStyle: '',
       dots: 0,
+      radii: [] as number[],
+      rings: 0,
+      strokeStyle: '',
+      lineWidth: 0,
+      pendingArc: false,
       fillRect() {},
       beginPath() {},
-      arc() {
-        ctx.dots++;
+      arc(_x: number, _y: number, radius: number) {
+        ctx.pendingArc = true;
+        ctx.radii.push(radius);
       },
-      fill() {},
+      stroke() {
+        ctx.rings++;
+        ctx.pendingArc = false;
+      },
+      fill() {
+        if (ctx.pendingArc) ctx.dots++;
+        ctx.pendingArc = false;
+      },
     };
     return ctx;
   }
 
-  function frameOf(bins: Uint8Array): RenderFrame {
+  function frameOf(bins: Uint8Array, dt = 1 / 60): RenderFrame {
     return {
       bins,
       waveform: new Uint8Array(FFT_SIZE),
       sampleRate: SAMPLE_RATE,
       fftSize: FFT_SIZE,
       pulse: 0,
-      dt: 1 / 60,
+      dt,
     };
   }
 
@@ -105,5 +118,22 @@ describe('particles.reset', () => {
     ctx.dots = 0;
     draw(new Uint8Array(BIN_COUNT));
     expect(ctx.dots).toBe(0);
+  });
+
+  it('pulses and expands particles when a frequency band rises sharply', () => {
+    const ctx = countingContext();
+    const draw = (bins: Uint8Array, dt = 1 / 60) =>
+      particles.draw(ctx as unknown as CanvasRenderingContext2D, frameOf(bins, dt), DEFAULT_SETTINGS);
+    const softBass = toneAt(60).map((value) => Math.round(value * 0.35));
+
+    particles.reset?.();
+    draw(softBass, 0);
+    draw(softBass);
+    const restingRadius = Math.max(...ctx.radii);
+    ctx.radii = [];
+
+    draw(toneAt(60));
+    expect(ctx.rings).toBeGreaterThan(0);
+    expect(Math.max(...ctx.radii)).toBeGreaterThan(restingRadius * 1.8);
   });
 });
